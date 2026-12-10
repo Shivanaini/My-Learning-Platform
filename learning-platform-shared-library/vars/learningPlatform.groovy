@@ -60,11 +60,11 @@ def call() {
                             params.RUN_TESTS.toString().toBoolean()).toString()
 
                         env.RUN_SONAR =
-                            (params.RUN_SONAR == null ||
+                            (params.RUN_SONAR != null &&
                             params.RUN_SONAR.toString().toBoolean()).toString()
 
                         env.DEPLOY_TO_ECS =
-                            (params.DEPLOY_TO_ECS == null ||
+                            (params.DEPLOY_TO_ECS != null &&
                             params.DEPLOY_TO_ECS.toString().toBoolean()).toString()
 
                         echo "Selected service: ${selectedService}"
