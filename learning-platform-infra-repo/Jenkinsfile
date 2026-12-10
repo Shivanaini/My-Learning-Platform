@@ -73,7 +73,7 @@ pipeline {
             }
         }
 
-        stage('Import Existing Secrets') {
+    /*    stage('Import Existing Secrets') {
             steps {
                 dir('learning-platform-infra-repo/environments/dev') {
                     withCredentials([
@@ -114,7 +114,7 @@ pipeline {
                     }
                 }
             }
-        }
+        }*/
 
         stage('Terraform Validate') {
             steps {
