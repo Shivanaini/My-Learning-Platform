@@ -12,7 +12,7 @@ def call() {
         }
 
         environment {
-            AWS_REGION = 'ap-south-1'
+            AWS_REGION = 'ap-southeast-2'
             AWS_CREDENTIALS_ID = 'aws-credentials'
             SONARQUBE_SERVER = 'SonarQube'
 
