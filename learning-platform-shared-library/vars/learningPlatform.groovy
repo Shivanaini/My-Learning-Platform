@@ -78,36 +78,27 @@ def call() {
 
             stage('Validate Tools and Configuration') {
                 steps {
-                    script {
-
-                        def selectedServices =
-                            env.SELECTED_SERVICES.split(',')
-
-                        selectedServices.each { service ->
-
-                            def repositoryVariable =
-                                "ECR_${service.toUpperCase().replace('-', '_')}"
-
-                            if (!env[repositoryVariable]?.trim()) {
-                                error "Missing Jenkins environment variable: ${repositoryVariable}"
-                            }
-                        }
-                    }
 
                     sh '''
                         set -eu
 
+                        echo "Checking Java..."
                         java -version
-                        mvn -version
-                        docker --version
-                        aws --version
-                    '''
 
-                    script {
-                        if (env.DEPLOY_TO_ECS == 'true') {
-                            sh 'jq --version'
-                        }
-                    }
+                        echo "Checking Maven..."
+                        mvn -version
+
+                        echo "Checking Docker..."
+                        docker --version
+
+                        echo "Checking AWS CLI..."
+                        aws --version
+
+                        if [ "$DEPLOY_TO_ECS" = "true" ]; then
+                            echo "Checking jq..."
+                            jq --version
+                        fi
+                    '''
 
                     echo 'Configuration validation completed.'
                 }
@@ -115,23 +106,27 @@ def call() {
 
             stage('Maven Build and Test') {
                 steps {
-                    script {
 
-                        def command = ['mvn', 'clean', 'verify']
+                    dir('learning-platform') {
 
-                        if (env.SERVICE_SELECTION != 'ALL') {
-                            command.add('-pl')
-                            command.add(env.SERVICE_SELECTION)
-                            command.add('-am')
+                        script {
+
+                            def command = ['mvn', 'clean', 'verify']
+
+                            if (env.SERVICE_SELECTION != 'ALL') {
+                                command.add('-pl')
+                                command.add(env.SERVICE_SELECTION)
+                                command.add('-am')
+                            }
+
+                            if (env.RUN_TESTS != 'true') {
+                                command.add('-DskipTests')
+                            }
+
+                            echo "Executing Maven command: ${command.join(' ')}"
+
+                            sh command.join(' ')
                         }
-
-                        if (env.RUN_TESTS != 'true') {
-                            command.add('-DskipTests')
-                        }
-
-                        echo "Executing Maven command: ${command.join(' ')}"
-
-                        sh command.join(' ')
                     }
                 }
             }
@@ -145,22 +140,26 @@ def call() {
                 }
 
                 steps {
-                    script {
 
-                        def command = ['mvn']
+                    dir('learning-platform') {
 
-                        if (env.SERVICE_SELECTION != 'ALL') {
-                            command.add('-pl')
-                            command.add(env.SERVICE_SELECTION)
-                            command.add('-am')
-                        }
+                        script {
 
-                        command.add('sonar:sonar')
+                            def command = ['mvn']
 
-                        echo "Executing SonarQube analysis: ${command.join(' ')}"
+                            if (env.SERVICE_SELECTION != 'ALL') {
+                                command.add('-pl')
+                                command.add(env.SERVICE_SELECTION)
+                                command.add('-am')
+                            }
 
-                        withSonarQubeEnv("${env.SONARQUBE_SERVER}") {
-                            sh command.join(' ')
+                            command.add('sonar:sonar')
+
+                            echo "Executing SonarQube analysis: ${command.join(' ')}"
+
+                            withSonarQubeEnv("${env.SONARQUBE_SERVER}") {
+                                sh command.join(' ')
+                            }
                         }
                     }
                 }
@@ -184,6 +183,7 @@ def call() {
 
             stage('Build and Push Docker Images to ECR') {
                 steps {
+
                     withCredentials([
                         usernamePassword(
                             credentialsId: "${env.AWS_CREDENTIALS_ID}",
@@ -194,15 +194,22 @@ def call() {
 
                         script {
 
+                            def accountId = sh(
+                                script: 'aws sts get-caller-identity --query Account --output text',
+                                returnStdout: true
+                            ).trim()
+
+                            if (accountId != '709604006144') {
+                                error "Unexpected AWS account: ${accountId}"
+                            }
+
                             def selectedServices =
                                 env.SELECTED_SERVICES.split(',')
 
                             selectedServices.each { service ->
 
-                                def repositoryVariable =
-                                    "ECR_${service.toUpperCase().replace('-', '_')}"
-
-                                def repository = env[repositoryVariable]
+                                def repository =
+                                    "${accountId}.dkr.ecr.${env.AWS_REGION}.amazonaws.com/${env.PROJECT_NAME}-${env.ENVIRONMENT}-${service}"
 
                                 def imageUri =
                                     "${repository}:${env.IMAGE_TAG}"
@@ -231,9 +238,9 @@ def call() {
                                         echo "Building Docker image for $SERVICE_NAME..."
 
                                         docker build \
-                                            -f "$SERVICE_NAME/Dockerfile" \
+                                            -f "learning-platform/$SERVICE_NAME/Dockerfile" \
                                             -t "$IMAGE_URI" \
-                                            "$SERVICE_NAME"
+                                            "learning-platform/$SERVICE_NAME"
 
                                         echo "Pushing image to ECR..."
 
@@ -257,6 +264,7 @@ def call() {
                 }
 
                 steps {
+
                     withCredentials([
                         usernamePassword(
                             credentialsId: "${env.AWS_CREDENTIALS_ID}",
@@ -267,15 +275,22 @@ def call() {
 
                         script {
 
+                            def accountId = sh(
+                                script: 'aws sts get-caller-identity --query Account --output text',
+                                returnStdout: true
+                            ).trim()
+
+                            if (accountId != '709604006144') {
+                                error "Unexpected AWS account: ${accountId}"
+                            }
+
                             def selectedServices =
                                 env.SELECTED_SERVICES.split(',')
 
                             selectedServices.each { service ->
 
-                                def repositoryVariable =
-                                    "ECR_${service.toUpperCase().replace('-', '_')}"
-
-                                def repository = env[repositoryVariable]
+                                def repository =
+                                    "${accountId}.dkr.ecr.${env.AWS_REGION}.amazonaws.com/${env.PROJECT_NAME}-${env.ENVIRONMENT}-${service}"
 
                                 def serviceName =
                                     "${env.PROJECT_NAME}-${env.ENVIRONMENT}-${service}"
@@ -393,6 +408,7 @@ def call() {
                 }
 
                 steps {
+
                     withCredentials([
                         usernamePassword(
                             credentialsId: "${env.AWS_CREDENTIALS_ID}",
