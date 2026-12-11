@@ -1,3 +1,4 @@
+
 #!/bin/sh
 set -eu
 
@@ -8,7 +9,10 @@ if [ -n "${ECS_CONTAINER_METADATA_URI_V4:-}" ]; then
 
     TASK_METADATA=$(curl -fsS "${ECS_CONTAINER_METADATA_URI_V4}/task")
 
-    EUREKA_INSTANCE_IP_ADDRESS=$(printf '%s' "$TASK_METADATA" | jq -r '[.Containers[].Networks[]?.IPv4Addresses[]?] | first // empty')
+    EUREKA_INSTANCE_IP_ADDRESS=$(
+        printf '%s' "$TASK_METADATA" |
+        jq -r '[.Containers[].Networks[]?.IPv4Addresses[]? | select(startswith("10."))] | first // empty'
+    )
 
     if [ -z "$EUREKA_INSTANCE_IP_ADDRESS" ]; then
         echo "ERROR: Could not determine ECS task private IP."
