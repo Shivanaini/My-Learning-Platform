@@ -1,3 +1,4 @@
+
 package com.learning.lecture.service;
 
 import com.learning.lecture.dto.LectureResponse;
@@ -26,8 +27,12 @@ public class LectureService {
     }
 
     public List<LectureResponse> list(String q, String course) {
-        return repository.search(blankToNull(q), blankToNull(course)).stream()
-                .map(LectureResponse::from).toList();
+        String searchQuery = q == null ? "" : q.trim();
+        String selectedCourse = blankToNull(course);
+
+        return repository.search(searchQuery, selectedCourse).stream()
+                .map(LectureResponse::from)
+                .toList();
     }
 
     public List<String> courses() {
@@ -36,18 +41,36 @@ public class LectureService {
 
     public Lecture get(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lecture " + id + " not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Lecture " + id + " not found"
+                ));
     }
 
     @Transactional
-    public LectureResponse upload(MultipartFile file, String title, String description, String course, AuthUser user) {
+    public LectureResponse upload(
+            MultipartFile file,
+            String title,
+            String description,
+            String course,
+            AuthUser user
+    ) {
         requireInstructor(user);
+
         if (!StringUtils.hasText(title)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title is required");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Title is required"
+            );
         }
+
         String storedName = storage.store(file);
+
         String originalName = StringUtils.cleanPath(
-                file.getOriginalFilename() == null ? storedName : file.getOriginalFilename());
+                file.getOriginalFilename() == null
+                        ? storedName
+                        : file.getOriginalFilename()
+        );
 
         Lecture lecture = new Lecture();
         lecture.setTitle(title.trim());
@@ -59,12 +82,14 @@ public class LectureService {
         lecture.setFileSize(file.getSize());
         lecture.setUploadedBy(user.username());
         lecture.setUploadedByName(user.fullName());
+
         return LectureResponse.from(repository.save(lecture));
     }
 
     @Transactional
     public void delete(Long id, AuthUser user) {
         requireInstructor(user);
+
         Lecture lecture = get(id);
         repository.delete(lecture);
         storage.delete(lecture.getStoredFileName());
@@ -72,16 +97,26 @@ public class LectureService {
 
     private void requireInstructor(AuthUser user) {
         if (user == null || !user.canManageLectures()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only instructors can manage lectures");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only instructors can manage lectures"
+            );
         }
     }
 
-    /** Browsers often send application/octet-stream; fall back to guessing from the file name. */
+    /**
+     * Browsers often send application/octet-stream;
+     * fall back to guessing from the file name.
+     */
     private static String resolveContentType(MultipartFile file, String name) {
         String ct = file.getContentType();
+
         if (ct == null || ct.isBlank() || ct.equals("application/octet-stream")) {
-            ct = MediaTypeFactory.getMediaType(name).map(Object::toString).orElse("application/octet-stream");
+            ct = MediaTypeFactory.getMediaType(name)
+                    .map(Object::toString)
+                    .orElse("application/octet-stream");
         }
+
         return ct;
     }
 
