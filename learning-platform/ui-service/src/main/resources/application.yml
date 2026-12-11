@@ -13,3 +13,4 @@ eureka:
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP_ADDRESS:localhost}
+    hostname: ${EUREKA_INSTANCE_IP_ADDRESS:localhost}
